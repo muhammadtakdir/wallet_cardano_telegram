@@ -303,8 +303,8 @@ export const SwapScreen: React.FC<SwapScreenProps> = ({ onBack }) => {
             theme={colorScheme === "light" ? "light" : "dark"}
             defaultTokenIn=""
             defaultTokenOut="0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa4e49474854"
-            partnerCode={process.env.NEXT_PUBLIC_DEXHUNTER_API_HEADER || process.env.DEXHUNTER_API_HEADER || ""}
-            partnerName={process.env.NEXT_PUBLIC_DEXHUNTER_PARTNER_NAME || process.env.DEXHUNTER_PARTNER_NAME || "Educhainmag"}
+            partnerCode=""
+            partnerName="Educhainmag"
             selectedWallet={"nami" as any}
             width="100%"
             onSwapSuccess={handleSwapSuccess}

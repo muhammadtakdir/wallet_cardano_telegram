@@ -22,13 +22,16 @@ function resolveIpfs(url: string | undefined | null): string | undefined {
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get("page") || "1");
+    const rawPage = parseInt(searchParams.get("page") || "1", 10);
+    const page = Number.isFinite(rawPage) ? Math.max(1, Math.min(1000, rawPage)) : 1;
     const search = searchParams.get("search") || "";
     const network = searchParams.get("network") || "mainnet";
     
     const koiosBase = network === "mainnet" 
       ? "https://api.koios.rest/api/v1"
-      : "https://preprod.koios.rest/api/v1";
+      : network === "preprod"
+      ? "https://preprod.koios.rest/api/v1"
+      : "https://preview.koios.rest/api/v1";
 
     const limit = 100; // Fetch more to filter registered ones
     const offset = (page - 1) * 20; // We'll return 20 per page after filtering

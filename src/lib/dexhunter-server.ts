@@ -14,7 +14,7 @@ export const DEXHUNTER_API_URL = process.env.DEXHUNTER_API_URL || "https://api-u
  * Endpoint: GET /swap/averagePrice/ADA/{token_id}
  */
 export const getTokenPrice = async (tokenId: string): Promise<number> => {
-    if (!tokenId) return 0;
+    if (!tokenId || !/^[0-9a-fA-F]{56,128}$/.test(tokenId)) return 0;
     
     // DexHunter expects full hex (policy+name) as token_id
     const url = `${DEXHUNTER_API_URL}/swap/averagePrice/ADA/${tokenId}`;

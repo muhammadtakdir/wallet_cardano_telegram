@@ -2,8 +2,10 @@
 import { BlockfrostProvider, MeshWallet, MeshTxBuilder } from "@meshsdk/core";
 import {
   getBlockfrostApiKey,
+  getBlockfrostHeaders,
   getBlockfrostUrl,
   getCurrentNetwork,
+  normalizeCardanoNetwork,
   WalletBalance,
   TransactionInfo,
   lovelaceToAda,
@@ -61,7 +63,7 @@ export const resolveAdaHandle = async (handle: string): Promise<string | null> =
     const response = await fetch(
       `${baseUrl}/assets/${assetUnit}/addresses`,
       {
-        headers: { project_id: apiKey },
+        headers: getBlockfrostHeaders(),
       }
     );
 
@@ -304,14 +306,21 @@ export interface CardanoWalletInstance {
  * Create a Blockfrost provider instance
  */
 export const createBlockfrostProvider = (network?: CardanoNetwork): BlockfrostProvider => {
-  const apiKey = getBlockfrostApiKey(network);
-  // const url = getBlockfrostUrl(network); // currently BlockfrostProvider takes only the key
+  const resolvedNetwork = network ? normalizeCardanoNetwork(network) : getCurrentNetwork();
+  const baseUrl = getBlockfrostUrl(resolvedNetwork);
+  const apiKey = getBlockfrostApiKey(resolvedNetwork);
 
   if (!apiKey) {
-    console.warn("Blockfrost API key not configured for network. Some features may not work.");
+    console.warn("Blockfrost/Demeter API key not configured for network. Some features may not work.");
   }
 
-  return new BlockfrostProvider(apiKey);
+  const provider = new BlockfrostProvider(baseUrl);
+  (provider as any)._network = resolvedNetwork;
+  if (typeof window === "undefined" && apiKey && (provider as any)._axiosInstance?.defaults?.headers) {
+    Object.assign((provider as any)._axiosInstance.defaults.headers.common, getBlockfrostHeaders(resolvedNetwork));
+  }
+
+  return provider;
 };
 
 /**
@@ -476,9 +485,7 @@ export const getTransactionHistory = async (
     const response = await fetch(
       `${baseUrl}/addresses/${address}/transactions?order=desc`,
       {
-        headers: {
-          project_id: apiKey,
-        },
+        headers: getBlockfrostHeaders(),
       }
     );
 
@@ -498,7 +505,7 @@ export const getTransactionHistory = async (
         try {
           // Get transaction UTxOs
           const utxoResponse = await fetch(`${baseUrl}/txs/${tx.tx_hash}/utxos`, {
-            headers: { project_id: apiKey },
+            headers: getBlockfrostHeaders(),
           });
           
           if (!utxoResponse.ok) {
@@ -612,9 +619,7 @@ export const getTransactionDetails = async (
     }
 
     const response = await fetch(`${baseUrl}/txs/${txHash}`, {
-      headers: {
-        project_id: apiKey,
-      },
+      headers: getBlockfrostHeaders(),
     });
 
     if (!response.ok) {
@@ -652,9 +657,7 @@ export const getAddressUtxos = async (address: string, network?: CardanoNetwork)
     }
 
     const response = await fetch(`${baseUrl}/addresses/${address}/utxos`, {
-      headers: {
-        project_id: apiKey,
-      },
+      headers: getBlockfrostHeaders(network),
     });
 
     if (!response.ok) {
@@ -1030,7 +1033,7 @@ export const getDRepInfo = async (drepId: string): Promise<DRepInfo | null> => {
 
     // Fetch DRep details
     const response = await fetch(`${baseUrl}/governance/dreps/${drepId}`, {
-      headers: { project_id: apiKey },
+      headers: getBlockfrostHeaders(),
     });
 
     if (!response.ok) return null;
@@ -1046,7 +1049,7 @@ export const getDRepInfo = async (drepId: string): Promise<DRepInfo | null> => {
     try {
       const metadataResponse = await fetch(
         `${baseUrl}/governance/dreps/${drepId}/metadata`,
-        { headers: { project_id: apiKey } }
+        { headers: getBlockfrostHeaders() }
       );
       if (metadataResponse.ok) {
         const metadata = await metadataResponse.json();
@@ -1281,7 +1284,7 @@ export const listDReps = async (
     // Fetch list of DReps
     const response = await fetch(
       `${baseUrl}/governance/dreps?page=${page}&count=${count}&order=${order}`,
-      { headers: { project_id: apiKey } }
+      { headers: getBlockfrostHeaders() }
     );
 
     if (!response.ok) return { dreps: [], hasMore: false };
@@ -1320,7 +1323,7 @@ export const getDRepDelegators = async (drepId: string): Promise<number> => {
 
     const response = await fetch(
       `${baseUrl}/governance/dreps/${drepId}/delegators?count=1`,
-      { headers: { project_id: apiKey } }
+      { headers: getBlockfrostHeaders() }
     );
 
     if (!response.ok) return 0;
@@ -1329,7 +1332,7 @@ export const getDRepDelegators = async (drepId: string): Promise<number> => {
     // For now, we'll make a request with higher count
     const fullResponse = await fetch(
       `${baseUrl}/governance/dreps/${drepId}/delegators?count=100`,
-      { headers: { project_id: apiKey } }
+      { headers: getBlockfrostHeaders() }
     );
     
     if (!fullResponse.ok) return 0;
@@ -1404,7 +1407,7 @@ export const getCurrentEpoch = async (): Promise<{
     if (!apiKey) return null;
 
     const response = await fetch(`${baseUrl}/epochs/latest`, {
-      headers: { project_id: apiKey },
+      headers: getBlockfrostHeaders(),
     });
 
     if (!response.ok) return null;
@@ -1435,7 +1438,7 @@ export const getStakeAddressFromAddress = async (address: string): Promise<strin
     if (!apiKey) return null;
 
     const response = await fetch(`${baseUrl}/addresses/${address}`, {
-      headers: { project_id: apiKey },
+      headers: getBlockfrostHeaders(),
     });
 
     if (!response.ok) return null;
@@ -1459,7 +1462,7 @@ export const getStakingInfo = async (stakeAddress: string): Promise<StakingInfo 
     if (!apiKey) return null;
 
     const response = await fetch(`${baseUrl}/accounts/${stakeAddress}`, {
-      headers: { project_id: apiKey },
+      headers: getBlockfrostHeaders(),
     });
 
     if (!response.ok) {
@@ -1521,10 +1524,10 @@ export const getPoolInfo = async (poolId: string): Promise<StakePoolInfo | null>
     // Get pool metadata and info in parallel
     const [poolResponse, metadataResponse] = await Promise.all([
       fetch(`${baseUrl}/pools/${poolId}`, {
-        headers: { project_id: apiKey },
+        headers: getBlockfrostHeaders(),
       }),
       fetch(`${baseUrl}/pools/${poolId}/metadata`, {
-        headers: { project_id: apiKey },
+        headers: getBlockfrostHeaders(),
       }),
     ]);
 
@@ -1675,7 +1678,7 @@ export const searchPools = async (query: string): Promise<StakePoolInfo[]> => {
 
     // 2. Get list of retired pools to exclude them
     const retiredResponse = await fetch(`${baseUrl}/pools/retired?count=100`, {
-      headers: { project_id: apiKey },
+      headers: getBlockfrostHeaders(),
     });
     const retiredPools = retiredResponse.ok ? await retiredResponse.json() : [];
     const retiredIds = new Set(retiredPools.map((p: { pool_id: string }) => p.pool_id));
@@ -1683,7 +1686,7 @@ export const searchPools = async (query: string): Promise<StakePoolInfo[]> => {
     // 3. Search top pools (fetching more candidates, parallel processing)
     // We fetch top 100 pools to have a decent candidate set
     const response = await fetch(`${baseUrl}/pools/extended?count=100&order=desc`, {
-      headers: { project_id: apiKey },
+      headers: getBlockfrostHeaders(),
     });
 
     if (!response.ok) return [];
@@ -1707,7 +1710,7 @@ export const searchPools = async (query: string): Promise<StakePoolInfo[]> => {
         batch.map(async (pool: any) => {
           try {
             const metaResponse = await fetch(`${baseUrl}/pools/${pool.pool_id}/metadata`, {
-              headers: { project_id: apiKey },
+              headers: getBlockfrostHeaders(),
             });
             
             if (!metaResponse.ok) return null;
@@ -1815,7 +1818,7 @@ export const getTopPools = async (page: number = 1): Promise<StakePoolInfo[]> =>
 
     // Get list of retired pools to exclude them
     const retiredResponse = await fetch(`${baseUrl}/pools/retired?count=100`, {
-      headers: { project_id: apiKey },
+      headers: getBlockfrostHeaders(),
     });
     const retiredPools = retiredResponse.ok ? await retiredResponse.json() : [];
     const retiredIds = new Set(retiredPools.map((p: { pool_id: string }) => p.pool_id));
@@ -1823,7 +1826,7 @@ export const getTopPools = async (page: number = 1): Promise<StakePoolInfo[]> =>
     // Fetch pools sorted by stake (descending)
     // count=30 per page to compensate for retired pools
     const response = await fetch(`${baseUrl}/pools/extended?count=30&page=${page}&order=desc`, {
-      headers: { project_id: apiKey },
+      headers: getBlockfrostHeaders(),
     });
 
     if (!response.ok) return [];
@@ -1838,7 +1841,7 @@ export const getTopPools = async (page: number = 1): Promise<StakePoolInfo[]> =>
       activePools.map(async (pool: any) => {
         try {
           const metaResponse = await fetch(`${baseUrl}/pools/${pool.pool_id}/metadata`, {
-            headers: { project_id: apiKey },
+            headers: getBlockfrostHeaders(),
           });
           
           let ticker = "Unknown";
@@ -1945,7 +1948,7 @@ export const getRewardHistory = async (stakeAddress: string, count: number = 5):
 
     const response = await fetch(
       `${baseUrl}/accounts/${stakeAddress}/rewards?count=${count}&order=desc`,
-      { headers: { project_id: apiKey } }
+      { headers: getBlockfrostHeaders() }
     );
 
     if (!response.ok) return [];

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.6.0] - 2026-12-07 - Blockfrost to Demeter Migration & Security Hardening 🛡️
+
+### Added
+- **Hardened Server-Side Proxy (`/api/blockfrost/[network]/[...path]`)**: Proxies browser Cardano API calls through Next.js server routes so Demeter/Blockfrost keys never touch client bundles.
+- **Demeter Upstream & Fallback Resolver (`src/lib/cardano/blockfrost-server.ts`)**: Sends dual authentication headers (`dmtr-api-key` and `project_id`), supports `.blockfrost-m1.demeter.run` and `.blockfrost-m1.dmtr.host`, and falls back to legacy `blockfrost.io` only on upstream auth/gateway failures (`401`/`403`/`5xx`).
+- **Unit Test Suite (`src/lib/cardano/blockfrost.spec.ts`)**: Covers Demeter URL/key/header resolution, browser secret isolation, resilient fallback rules, and proxy security validation (path traversal, prefix whitelist, method restriction, cross-site rejection, binary CBOR forwarding).
+- **Preview Network Support**: Added `preview` network mapping in `/api/koios/dreps`, `/api/koios/pools`, and `/api/dexhunter/lucid-sign`.
+
+### Changed
+- **Demeter Migration Across Cardano SDKs**: Updated `@meshsdk/core` (`BlockfrostProvider(baseUrl)`), `@lucid-evolution/lucid` (`Blockfrost`), and all direct REST queries in `types.ts`, `wallet.ts`, `mesh-stake.ts`, `mesh-governance.ts`, `lucid-stake.ts`, and `/api/dexhunter/token-info` away from hardcoded `blockfrost.io` URLs to Demeter endpoints (`*.blockfrost-m1.demeter.run`).
+- **CI Node.js Upgrade**: Upgraded `.github/workflows/ci.yml` from Node.js 18 (EOL) to Node.js 20 for Next.js 16 and Vitest 4 compatibility.
+- **Environment Template (`.env.example`)**: Updated to document server-only `BLOCKFROST_API_URL_*` and `BLOCKFROST_DEMETER_KEY_*` configuration.
+
+### Security
+- **Eliminated Client Bundle Secret Leakage**: Removed `NEXT_PUBLIC_` prefixes from all Blockfrost/Demeter/DexHunter secret variables in `.env.local` and stripped secrets from `next.config.ts` `env` and `SwapScreenWidget.tsx`.
+- **HTTP Security Headers (`next.config.ts`)**: Added `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(self), microphone=(), geolocation=()` (omitting `X-Frame-Options` to preserve Telegram WebApp iframe embedding and QR scanner camera access).
+- **Timing-Safe Telegram WebApp Verification**: Updated `/api/user/register` and `/api/user/add-points` to require `TELEGRAM_BOT_TOKEN`, validate `auth_date` replay and future-skew windows, and verify HMAC digests via `crypto.timingSafeEqual`.
+- **API Route Input & Origin Hardening**: Added hex asset validation (`^[0-9a-fA-F]{56,128}$`) in `/api/dexhunter/token-info`, `/api/dexhunter/price`, and `dexhunter-server.ts`; added same-origin checks, per-IP rate limiting, and `poolId`/mnemonic validation in `/api/delegate`; clamped Koios `page` query parameters.
+
+### Technical
+- Browser `getBlockfrostUrl()` returns `${window.location.origin}/api/blockfrost/${network}` and `getBlockfrostApiKey()` returns `"server-proxy"`.
+- Verified with `npm run test:unit`, `npm run build` (`next build --webpack`), live Demeter API tests (`mainnet`, `preprod`, `preview`), and `.next/static` bundle scan for zero secret exposure.
+
+---
+
 ## [0.5.1] - 2026-01-01 - DexHunter Token List Improvements 🔧
 
 ### Fixed

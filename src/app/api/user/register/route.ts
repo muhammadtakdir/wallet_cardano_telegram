@@ -6,10 +6,13 @@ import crypto from 'crypto';
 function verifyTelegramWebAppData(telegramInitData: string): boolean {
   if (!telegramInitData) return false;
 
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) return false;
+
   const urlParams = new URLSearchParams(telegramInitData);
   const hash = urlParams.get('hash');
   
-  if (!hash) return false;
+  if (!hash || !/^[0-9a-f]{64}$/i.test(hash)) return false;
 
   urlParams.delete('hash');
   
@@ -18,16 +21,16 @@ function verifyTelegramWebAppData(telegramInitData: string): boolean {
     .map(([key, value]) => `${key}=${value}`)
     .join('\n');
 
-  // Check auth_date to prevent replay attacks (allow 24 hours window)
+  // Check auth_date to prevent replay attacks (allow 24 hours window, reject future skew > 5m)
   const authDate = parseInt(urlParams.get('auth_date') || '0', 10);
   const now = Math.floor(Date.now() / 1000);
-  if (now - authDate > 86400) {
+  if (!Number.isFinite(authDate) || authDate <= 0 || now - authDate > 86400 || authDate > now + 300) {
     return false;
   }
 
   const secretKey = crypto
     .createHmac('sha256', 'WebAppData')
-    .update(process.env.TELEGRAM_BOT_TOKEN || '')
+    .update(botToken)
     .digest();
 
   const _hash = crypto
@@ -35,7 +38,7 @@ function verifyTelegramWebAppData(telegramInitData: string): boolean {
     .update(dataToCheck)
     .digest('hex');
 
-  return _hash === hash;
+  return crypto.timingSafeEqual(Buffer.from(_hash, 'hex'), Buffer.from(hash, 'hex'));
 }
 
 export async function POST(request: Request) {

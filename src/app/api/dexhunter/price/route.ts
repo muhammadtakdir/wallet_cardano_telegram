@@ -26,6 +26,9 @@ export async function GET(request: Request) {
 
   // Specific token price
   if (token) {
+     if (!/^[0-9a-fA-F]{56,128}$/.test(token)) {
+       return NextResponse.json({ error: 'Invalid token parameter' }, { status: 400 });
+     }
      const price = await getTokenPrice(token);
      return NextResponse.json({ unit: token, price });
   }

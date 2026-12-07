@@ -39,7 +39,7 @@ const nextConfig: NextConfig = {
   // Empty turbopack config to allow webpack config
   turbopack: {},
 
-  // Required for Telegram WebApp and external API calls
+  // Required for Telegram WebApp, camera QR scanner, and external API calls
   async headers() {
     return [
       {
@@ -53,17 +53,26 @@ const nextConfig: NextConfig = {
             key: "Cross-Origin-Opener-Policy",
             value: "same-origin",
           },
+          {
+            key: "X-Content-Type-Options",
+            value: "nosniff",
+          },
+          {
+            key: "Referrer-Policy",
+            value: "strict-origin-when-cross-origin",
+          },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(self), microphone=(), geolocation=()",
+          },
         ],
       },
     ];
   },
 
-  // Environment variables exposed to browser
+  // Environment variables exposed to browser (never put API secrets here)
   env: {
-    NEXT_PUBLIC_BLOCKFROST_API_KEY: process.env.NEXT_PUBLIC_BLOCKFROST_API_KEY,
     NEXT_PUBLIC_CARDANO_NETWORK: process.env.NEXT_PUBLIC_CARDANO_NETWORK || "preprod",
-    DEXHUNTER_API_HEADER: process.env.DEXHUNTER_API_HEADER,
-    DEXHUNTER_PARTNER_NAME: process.env.DEXHUNTER_PARTNER_NAME,
   },
 
   // Vercel optimization

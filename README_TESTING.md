@@ -19,7 +19,9 @@ Run full CI-style flow (install, build, install browsers, tests):
 
 Notes:
 - E2E tests run headless and start the dev server automatically via playwright.config.ts
-- All external network calls used by tests are intercepted/mocked; you do not need Blockfrost keys to run the tests locally.
+- All external network calls used by tests are intercepted/mocked; you do not need Demeter or Blockfrost keys to run the tests locally.
+- To test Demeter configuration, fallback behavior, and `/api/blockfrost` proxy security rules specifically, run:
+  `npx vitest run src/lib/cardano/blockfrost.spec.ts`
 - If you prefer to run e2e while the dev server is already running, set "reuseExistingServer: true" in playwright.config.ts (already enabled).
 
 Mesh-only staking (DEV)

@@ -1,7 +1,13 @@
 
 import { MeshTxBuilder, resolvePaymentKeyHash } from '@meshsdk/core';
 import type { MeshWallet } from '@meshsdk/core';
-import type { CardanoNetwork } from './types';
+import {
+  getBlockfrostApiKey,
+  getBlockfrostHeaders,
+  getBlockfrostUrl,
+  normalizeCardanoNetwork,
+  type CardanoNetwork,
+} from './types';
 
 
 export const delegateToPoolMesh = async (
@@ -82,26 +88,17 @@ export const delegateToPoolMesh = async (
       };
     }
     // Check if stake key is registered (active)
+    const resolvedNet = normalizeCardanoNetwork(network);
+    const apiKey = getBlockfrostApiKey(resolvedNet);
+    const baseUrl = getBlockfrostUrl(resolvedNet);
+
     let stakeKeyActive = false;
     try {
-      // Use Blockfrost directly to check stake key status
-      let apiKey = '';
-      if (network === 'mainnet') {
-        apiKey = process.env.NEXT_PUBLIC_BLOCKFROST_KEY_MAINNET || '';
-      } else if (network === 'preprod') {
-        apiKey = process.env.NEXT_PUBLIC_BLOCKFROST_KEY_PREPROD || '';
-      } else {
-        apiKey = process.env.NEXT_PUBLIC_BLOCKFROST_KEY_PREVIEW || '';
-      }
-      // Fallback legacy key if not set
-      if (!apiKey) apiKey = process.env.NEXT_PUBLIC_BLOCKFROST_API_KEY || '';
-      const baseUrl = network === 'mainnet'
-        ? 'https://cardano-mainnet.blockfrost.io/api/v0'
-        : network === 'preprod'
-        ? 'https://cardano-preprod.blockfrost.io/api/v0'
-        : 'https://cardano-preview.blockfrost.io/api/v0';
+      // Check stake key status via Demeter/Blockfrost (or server proxy in browser)
       if (apiKey) {
-        const resp = await fetch(`${baseUrl}/accounts/${rewardAddress}`, { headers: { project_id: apiKey } });
+        const resp = await fetch(`${baseUrl}/accounts/${rewardAddress}`, {
+          headers: getBlockfrostHeaders(resolvedNet),
+        });
         if (resp.ok) {
           const data = await resp.json();
           stakeKeyActive = !!data.active;
@@ -110,16 +107,11 @@ export const delegateToPoolMesh = async (
     } catch {}
     // Import BlockfrostProvider secara dinamis agar tidak break SSR
     const { BlockfrostProvider } = await import('@meshsdk/core');
-    let apiKey = '';
-    if (network === 'mainnet') {
-      apiKey = process.env.NEXT_PUBLIC_BLOCKFROST_KEY_MAINNET || '';
-    } else if (network === 'preprod') {
-      apiKey = process.env.NEXT_PUBLIC_BLOCKFROST_KEY_PREPROD || '';
-    } else {
-      apiKey = process.env.NEXT_PUBLIC_BLOCKFROST_KEY_PREVIEW || '';
+    const provider = new BlockfrostProvider(baseUrl);
+    (provider as any)._network = resolvedNet;
+    if (typeof window === 'undefined' && apiKey && (provider as any)._axiosInstance?.defaults?.headers) {
+      Object.assign((provider as any)._axiosInstance.defaults.headers.common, getBlockfrostHeaders(resolvedNet));
     }
-    if (!apiKey) apiKey = process.env.NEXT_PUBLIC_BLOCKFROST_API_KEY || '';
-    const provider = new BlockfrostProvider(apiKey);
     // Allow tests to inject a mock MeshTxBuilder via globalThis to avoid ESM mocking issues
     const TxBuilderCtor = (globalThis as any).__MeshTxBuilderMock || MeshTxBuilder;
     let txBuilder: any = new TxBuilderCtor({ fetcher: provider, submitter: provider });

@@ -4,6 +4,16 @@
 export type CardanoNetwork = "mainnet" | "preprod" | "preview";
 
 /**
+ * Normalize network string to a supported CardanoNetwork
+ */
+export const normalizeCardanoNetwork = (network?: string): CardanoNetwork => {
+  if (network === "mainnet" || network === "preprod" || network === "preview") {
+    return network;
+  }
+  return "preview";
+};
+
+/**
  * Get current network from storage or environment
  */
 export const getCurrentNetwork = (): CardanoNetwork => {
@@ -24,33 +34,91 @@ export const getCurrentNetwork = (): CardanoNetwork => {
 };
 
 /**
- * Get Blockfrost URL based on network
+ * Get Blockfrost/Demeter URL based on network.
+ * In browser environments, routes all requests through the server-side proxy
+ * so API keys are never exposed in client bundles.
  */
 export const getBlockfrostUrl = (network?: CardanoNetwork): string => {
-  const currentNetwork = network || getCurrentNetwork();
-  const baseUrls: Record<CardanoNetwork, string> = {
-    mainnet: "https://cardano-mainnet.blockfrost.io/api/v0",
-    preprod: "https://cardano-preprod.blockfrost.io/api/v0",
-    preview: "https://cardano-preview.blockfrost.io/api/v0",
-  };
-  return baseUrls[currentNetwork];
+  const currentNetwork = network ? normalizeCardanoNetwork(network) : getCurrentNetwork();
+
+  if (typeof window !== "undefined") {
+    return `${window.location.origin}/api/blockfrost/${currentNetwork}`;
+  }
+
+  const net = currentNetwork.toUpperCase();
+  const configuredUrl =
+    process.env[`BLOCKFROST_API_URL_${net}`] ||
+    process.env[`NEXT_PUBLIC_BLOCKFROST_API_URL_${net}`];
+
+  if (configuredUrl) {
+    return configuredUrl.replace(/\/+$/, "");
+  }
+
+  const demeterKey =
+    process.env[`BLOCKFROST_DEMETER_KEY_${net}`] ||
+    process.env[`DEMETER_API_KEY_${net}`] ||
+    process.env[`NEXT_PUBLIC_BLOCKFROST_DEMETER_KEY_${net}`];
+
+  if (demeterKey) {
+    return `https://cardano-${currentNetwork}.blockfrost-m1.demeter.run`;
+  }
+
+  return `https://cardano-${currentNetwork}.blockfrost.io/api/v0`;
 };
 
 /**
- * Get Blockfrost API key for specific network
+ * Get Blockfrost/Demeter API key for specific network.
+ * In browser environments, returns a non-secret placeholder for the server proxy.
  */
 export const getBlockfrostApiKey = (network?: CardanoNetwork): string => {
-  const currentNetwork = network || getCurrentNetwork();
-  
-  // Check for network-specific keys first
-  const networkKeys: Record<CardanoNetwork, string | undefined> = {
-    mainnet: process.env.NEXT_PUBLIC_BLOCKFROST_KEY_MAINNET,
-    preprod: process.env.NEXT_PUBLIC_BLOCKFROST_KEY_PREPROD,
-    preview: process.env.NEXT_PUBLIC_BLOCKFROST_KEY_PREVIEW,
-  };
-  
-  // Return network-specific key or fall back to generic key
-  return networkKeys[currentNetwork] || process.env.NEXT_PUBLIC_BLOCKFROST_API_KEY || "";
+  if (typeof window !== "undefined") {
+    return "server-proxy";
+  }
+
+  const currentNetwork = network ? normalizeCardanoNetwork(network) : getCurrentNetwork();
+  const net = currentNetwork.toUpperCase();
+
+  return (
+    process.env[`BLOCKFROST_DEMETER_KEY_${net}`] ||
+    process.env[`DEMETER_API_KEY_${net}`] ||
+    process.env[`NEXT_PUBLIC_BLOCKFROST_DEMETER_KEY_${net}`] ||
+    process.env[`BLOCKFROST_KEY_${net}`] ||
+    process.env[`NEXT_PUBLIC_BLOCKFROST_KEY_${net}`] ||
+    process.env.BLOCKFROST_API_KEY ||
+    process.env.NEXT_PUBLIC_BLOCKFROST_API_KEY ||
+    ""
+  );
+};
+
+/**
+ * Get authentication headers for Blockfrost/Demeter requests.
+ */
+export const getBlockfrostHeaders = (network?: CardanoNetwork): Record<string, string> => {
+  if (typeof window !== "undefined") {
+    return { project_id: "server-proxy" };
+  }
+
+  const resolvedNetwork = network ? normalizeCardanoNetwork(network) : getCurrentNetwork();
+  const key = getBlockfrostApiKey(resolvedNetwork);
+  const url = getBlockfrostUrl(resolvedNetwork);
+
+  if (!key) {
+    return {};
+  }
+
+  if (
+    url.includes("demeter.run") ||
+    url.includes("dmtr.host") ||
+    key.startsWith("dmtr_") ||
+    key.startsWith("blockfrost1")
+  ) {
+    return {
+      "dmtr-api-key": key,
+      project_id: key,
+    };
+  }
+
+  return { project_id: key };
 };
 
 /**

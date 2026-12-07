@@ -4,9 +4,10 @@ A non-custodial Cardano wallet built as a Telegram Mini App. All private keys ar
 
 ## 🚀 Tech Stack
 
-- **Framework:** Next.js 14+ (App Router) with TypeScript
+- **Framework:** Next.js 16 (App Router, Webpack WASM) with TypeScript
 - **Styling:** Tailwind CSS (Mobile-first)
-- **Cardano SDK:** MeshJS (@meshsdk/core, @meshsdk/react)
+- **Cardano SDK:** MeshJS (`@meshsdk/core`, `@meshsdk/react`) & Lucid Evolution (`@lucid-evolution/lucid`)
+- **Cardano Node API:** Demeter Blockfrost-compatible API via hardened server-side proxy
 - **State Management:** Zustand
 - **Telegram Integration:** @twa-dev/sdk
 - **Encryption:** CryptoJS (AES-256)
@@ -16,7 +17,12 @@ A non-custodial Cardano wallet built as a Telegram Mini App. All private keys ar
 
 ```
 /src
-├── /app                    # Next.js App Router pages
+├── /app                    # Next.js App Router pages & API routes
+│   ├── /api
+│   │   ├── /blockfrost/[network]/[...path]/route.ts  # Hardened Demeter/Blockfrost proxy
+│   │   ├── /dexhunter      # Swap quote, build, sign, token-info & lucid-sign routes
+│   │   ├── /koios          # Stake pools & DRep governance proxies
+│   │   └── /user           # Telegram WebApp auth & points API
 │   ├── globals.css         # Global styles + Telegram theme vars
 │   ├── layout.tsx          # Root layout with providers
 │   └── page.tsx            # Main wallet page
@@ -37,9 +43,10 @@ A non-custodial Cardano wallet built as a Telegram Mini App. All private keys ar
 │   ├── useTelegram.ts      # Telegram WebApp integration
 │   └── useWalletStore.ts   # Zustand wallet state
 └── /lib
-    ├── /cardano            # Cardano/MeshJS utilities
+    ├── /cardano            # Cardano/MeshJS/Lucid utilities
+    │   ├── blockfrost-server.ts  # Server-side Demeter upstream & fallback resolver
     │   ├── mnemonic.ts     # BIP-39 mnemonic functions
-    │   ├── types.ts        # Type definitions
+    │   ├── types.ts        # Type definitions & network/proxy helpers
     │   └── wallet.ts       # Wallet operations
     └── /storage            # Local storage utilities
         ├── encryption.ts   # AES encryption helpers
@@ -50,9 +57,9 @@ A non-custodial Cardano wallet built as a Telegram Mini App. All private keys ar
 
 ### Prerequisites
 
-- Node.js 18+ 
+- Node.js 20+
 - npm or yarn
-- Blockfrost API key (get one at https://blockfrost.io)
+- Demeter Blockfrost Port API keys (get from [https://console.demeter.run](https://console.demeter.run), or via Blockfrost Dashboard 1-click migration)
 
 ### Installation
 
@@ -67,11 +74,28 @@ A non-custodial Cardano wallet built as a Telegram Mini App. All private keys ar
    cp .env.example .env.local
    ```
    
-   Edit `.env.local` and add your Blockfrost API key:
+   Edit `.env.local` and add your server-only Demeter endpoints and API keys (do **not** prefix API keys with `NEXT_PUBLIC_`):
    ```env
-   NEXT_PUBLIC_CARDANO_NETWORK=preprod
-   NEXT_PUBLIC_BLOCKFROST_API_KEY=your_blockfrost_api_key_here
+   NEXT_PUBLIC_CARDANO_NETWORK=mainnet
+
+   # Demeter Blockfrost-compatible endpoints & keys (Server-only — do NOT prefix keys with NEXT_PUBLIC_)
+   BLOCKFROST_API_URL_MAINNET=https://cardano-mainnet.blockfrost-m1.demeter.run
+   BLOCKFROST_DEMETER_KEY_MAINNET=blockfrost1_your_mainnet_key_here
+
+   BLOCKFROST_API_URL_PREPROD=https://cardano-preprod.blockfrost-m1.demeter.run
+   BLOCKFROST_DEMETER_KEY_PREPROD=blockfrost1_your_preprod_key_here
+
+   BLOCKFROST_API_URL_PREVIEW=https://cardano-preview.blockfrost-m1.demeter.run
+   BLOCKFROST_DEMETER_KEY_PREVIEW=blockfrost1_your_preview_key_here
+
+   # Optional legacy Blockfrost fallback keys (active until Blockfrost shutdown on Jan 31, 2027)
+   # BLOCKFROST_KEY_MAINNET=...
    ```
+
+   #### Blockfrost → Demeter Migration & Deployment Notes
+   - **Server-Only Secrets:** Secret keys (`BLOCKFROST_*` and `DEXHUNTER_API_HEADER`) have been moved off `NEXT_PUBLIC_*` variables and `next.config.ts` `env` so they are never bundled into browser JavaScript.
+   - **Proxy & Fallback Architecture:** Browser calls automatically route through `/api/blockfrost/{network}/{...path}`, while server routes (`lucid-sign`, `token-info`, `delegate`) call Demeter directly using dual headers (`dmtr-api-key` + `project_id`) with automatic fallback to legacy `blockfrost.io` only on auth/gateway failures (`401`/`403`/`5xx`).
+   - **Production Hosting (Vercel / Server):** Update your hosting dashboard Environment Variables to the new server-only `BLOCKFROST_*` names and delete old `NEXT_PUBLIC_BLOCKFROST_*` and `NEXT_PUBLIC_DEXHUNTER_PARTNER_CODE` entries.
 
 3. **Run development server:**
    ```bash
@@ -83,10 +107,13 @@ A non-custodial Cardano wallet built as a Telegram Mini App. All private keys ar
 
 ## 🔐 Security Features
 
-- **Client-Side Only:** All private key operations happen in the browser
+- **Client-Side Only Wallet Keys:** All private key operations happen in the browser
+- **Zero Client API Key Exposure:** Demeter, Blockfrost, and DexHunter API keys are strictly server-only and excluded from client JavaScript bundles (`nextConfig.env`)
+- **Hardened Server API Proxies:** Whitelisted Cardano networks/endpoints, path-traversal & SSRF protection, binary CBOR size limits, `POST` restricted to `tx/submit` & `utils/txs/evaluate`, same-origin (`Sec-Fetch-Site` / `Origin`) enforcement, and per-IP rate limiting
+- **Timing-Safe Telegram Auth:** `crypto.timingSafeEqual` HMAC verification with strict `auth_date` replay and future-skew checks
 - **AES-256 Encryption:** Mnemonic phrases are encrypted with user PIN
 - **PBKDF2 Key Derivation:** 100,000 iterations for secure key derivation
-- **No Server Storage:** We never store or transmit your keys
+- **No Server Wallet Storage:** We never store or transmit your keys
 - **PIN Protection:** Wallet requires PIN to unlock
 
 ## 📱 Telegram Integration

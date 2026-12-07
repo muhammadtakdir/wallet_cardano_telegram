@@ -1,5 +1,19 @@
-import { getBlockfrostApiKey, getBlockfrostUrl, type CardanoNetwork } from './types';
+import { getBlockfrostApiKey, getBlockfrostHeaders, getBlockfrostUrl, type CardanoNetwork } from './types';
 import { validateMnemonic, normalizeMnemonic } from './mnemonic';
+
+async function resolveLucidBlockfrost(network: CardanoNetwork): Promise<{ blockfrostUrl: string; blockfrostKey: string }> {
+  if (typeof window === 'undefined') {
+    const { resolveWorkingLucidBlockfrost } = await import('./blockfrost-server');
+    const resolved = await resolveWorkingLucidBlockfrost(network);
+    return { blockfrostUrl: resolved.url, blockfrostKey: resolved.apiKey };
+  }
+  const blockfrostKey = getBlockfrostApiKey(network);
+  const blockfrostUrl = getBlockfrostUrl(network);
+  if (!blockfrostKey) {
+    throw new Error('Blockfrost API key not set for network: ' + network);
+  }
+  return { blockfrostUrl, blockfrostKey };
+}
 
 /**
  * Lucid Evolution-based staking fallback for in-app wallet
@@ -22,12 +36,8 @@ export async function delegateToPoolLucid(
       return { success: false, error: 'Mnemonic is empty' };
     }
 
-    // 2. Blockfrost setup
-    const blockfrostKey = getBlockfrostApiKey(network);
-    const blockfrostUrl = getBlockfrostUrl(network);
-    if (!blockfrostKey) {
-      return { success: false, error: 'Blockfrost API key not set for network: ' + network };
-    }
+    // 2. Blockfrost/Demeter setup
+    const { blockfrostUrl, blockfrostKey } = await resolveLucidBlockfrost(network);
 
     // 3. Init Lucid Evolution (Dynamic Import to fix WASM issues)
     const { Lucid, Blockfrost } = await import('@lucid-evolution/lucid');
@@ -57,7 +67,7 @@ export async function delegateToPoolLucid(
     let isRegistered = false;
     try {
       const resp = await fetch(`${blockfrostUrl}/accounts/${rewardAddress}`, {
-        headers: { project_id: blockfrostKey },
+        headers: getBlockfrostHeaders(network),
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -97,9 +107,7 @@ export async function delegateToPoolLucid(
 
 async function initLucidFromMnemonic(mnemonic: string, network: CardanoNetwork) {
   const normalized = normalizeMnemonic(mnemonic);
-  const blockfrostKey = getBlockfrostApiKey(network);
-  const blockfrostUrl = getBlockfrostUrl(network);
-  if (!blockfrostKey) throw new Error('Blockfrost API key not set for network: ' + network);
+  const { blockfrostUrl, blockfrostKey } = await resolveLucidBlockfrost(network);
 
   const { Lucid, Blockfrost } = await import('@lucid-evolution/lucid');
   const lucid = await Lucid(

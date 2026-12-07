@@ -1,7 +1,8 @@
-import { MeshTxBuilder, BlockfrostProvider } from '@meshsdk/core';
+import { MeshTxBuilder } from '@meshsdk/core';
 import type { MeshWallet } from '@meshsdk/core';
 import type { CardanoNetwork } from './types';
-import { getBlockfrostApiKey, getBlockfrostUrl } from './types';
+import { getBlockfrostApiKey, getBlockfrostHeaders, getBlockfrostUrl } from './types';
+import { createBlockfrostProvider } from './wallet';
 
 /**
  * Delegate to a DRep using Lucid Evolution with proper Conway era support
@@ -53,7 +54,7 @@ export const delegateToDRepMesh = async (
     let isRegistered = false;
     try {
       const resp = await fetch(`${blockfrostUrl}/accounts/${rewardAddress}`, {
-        headers: { project_id: blockfrostKey },
+        headers: getBlockfrostHeaders(network),
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -130,7 +131,7 @@ async function delegateWithMesh(
       return { success: false, error: 'No UTxOs available' };
     }
 
-    const provider = new BlockfrostProvider(apiKey);
+    const provider = createBlockfrostProvider(network);
     const txBuilder = new MeshTxBuilder({ fetcher: provider, submitter: provider, verbose: true }) as any;
 
     // Register stake key if needed

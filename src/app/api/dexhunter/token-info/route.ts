@@ -1,7 +1,5 @@
 import { NextResponse } from 'next/server';
-
-const BLOCKFROST_API_URL = process.env.BLOCKFROST_API_URL || "https://cardano-mainnet.blockfrost.io/api/v0";
-const BLOCKFROST_API_KEY = process.env.BLOCKFROST_PROJECT_ID || "";
+import { fetchBlockfrostServer } from '@/lib/cardano/blockfrost-server';
 
 // DexHunter API for verified token info
 const DEXHUNTER_API_URL = "https://api-us.dexhunterv3.app";
@@ -162,7 +160,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const unit = searchParams.get('unit');
   
-  if (!unit || unit.length < 56) {
+  if (!unit || !/^[0-9a-fA-F]{56,128}$/.test(unit)) {
     return NextResponse.json({ error: 'Invalid unit parameter' }, { status: 400 });
   }
 
@@ -170,15 +168,16 @@ export async function GET(request: Request) {
     // Fetch from all sources in parallel - DexHunter uses same token_id format (policy_id + asset_name_hex)
     const [dexhunterData, blockfrostRes, registryData] = await Promise.all([
       fetchFromDexHunter(unit),
-      fetch(`${BLOCKFROST_API_URL}/assets/${unit}`, {
-        headers: { 'project_id': BLOCKFROST_API_KEY },
+      fetchBlockfrostServer('mainnet', `assets/${unit}`).catch((err) => {
+        console.warn(`[token-info] Demeter/Blockfrost upstream error for ${unit}:`, err instanceof Error ? err.message : String(err));
+        return null;
       }),
       fetchFromTokenRegistry(unit)
     ]);
     
-    if (!blockfrostRes.ok) {
+    if (!blockfrostRes || !blockfrostRes.ok) {
       // Blockfrost failed, use DexHunter or Token Registry data
-      console.log(`[token-info] Blockfrost failed (${blockfrostRes.status}), using fallbacks for ${unit}`);
+      console.log(`[token-info] Blockfrost failed (${blockfrostRes?.status ?? 'unavailable'}), using fallbacks for ${unit}`);
       return NextResponse.json({
         unit,
         decimals: dexhunterData.decimals ?? registryData.decimals,
