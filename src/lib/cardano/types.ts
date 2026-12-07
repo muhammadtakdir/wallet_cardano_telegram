@@ -33,6 +33,9 @@ export const getCurrentNetwork = (): CardanoNetwork => {
   return "preview"; // Default to preview for development
 };
 
+const cleanEnv = (val?: string): string =>
+  (val || "").trim().replace(/^(['"])([\s\S]*)\1$/, "$2").trim();
+
 /**
  * Get Blockfrost/Demeter URL based on network.
  * In browser environments, routes all requests through the server-side proxy
@@ -46,18 +49,20 @@ export const getBlockfrostUrl = (network?: CardanoNetwork): string => {
   }
 
   const net = currentNetwork.toUpperCase();
-  const configuredUrl =
+  const configuredUrl = cleanEnv(
     process.env[`BLOCKFROST_API_URL_${net}`] ||
-    process.env[`NEXT_PUBLIC_BLOCKFROST_API_URL_${net}`];
+    process.env[`NEXT_PUBLIC_BLOCKFROST_API_URL_${net}`]
+  );
 
   if (configuredUrl) {
     return configuredUrl.replace(/\/+$/, "");
   }
 
-  const demeterKey =
+  const demeterKey = cleanEnv(
     process.env[`BLOCKFROST_DEMETER_KEY_${net}`] ||
     process.env[`DEMETER_API_KEY_${net}`] ||
-    process.env[`NEXT_PUBLIC_BLOCKFROST_DEMETER_KEY_${net}`];
+    process.env[`NEXT_PUBLIC_BLOCKFROST_DEMETER_KEY_${net}`]
+  );
 
   if (demeterKey) {
     return `https://cardano-${currentNetwork}.blockfrost-m1.demeter.run`;
@@ -78,7 +83,7 @@ export const getBlockfrostApiKey = (network?: CardanoNetwork): string => {
   const currentNetwork = network ? normalizeCardanoNetwork(network) : getCurrentNetwork();
   const net = currentNetwork.toUpperCase();
 
-  return (
+  return cleanEnv(
     process.env[`BLOCKFROST_DEMETER_KEY_${net}`] ||
     process.env[`DEMETER_API_KEY_${net}`] ||
     process.env[`NEXT_PUBLIC_BLOCKFROST_DEMETER_KEY_${net}`] ||

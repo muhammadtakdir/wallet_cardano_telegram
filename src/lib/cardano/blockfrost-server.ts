@@ -79,29 +79,27 @@ export function getServerBlockfrostCandidates(network?: CardanoNetwork): Upstrea
   const resolvedNetwork = normalizeCardanoNetwork(network);
   const net = resolvedNetwork.toUpperCase();
 
-  const configuredUrl = (
-    process.env[`BLOCKFROST_API_URL_${net}`] ||
-    process.env[`NEXT_PUBLIC_BLOCKFROST_API_URL_${net}`] ||
-    ""
-  )
-    .trim()
-    .replace(/\/+$/, "");
+  const cleanEnv = (val?: string): string =>
+    (val || "").trim().replace(/^(['"])([\s\S]*)\1$/, "$2").trim();
 
-  const demeterKey = (
+  const configuredUrl = cleanEnv(
+    process.env[`BLOCKFROST_API_URL_${net}`] ||
+    process.env[`NEXT_PUBLIC_BLOCKFROST_API_URL_${net}`]
+  ).replace(/\/+$/, "");
+
+  const demeterKey = cleanEnv(
     process.env[`BLOCKFROST_DEMETER_KEY_${net}`] ||
     process.env[`DEMETER_API_KEY_${net}`] ||
-    process.env[`NEXT_PUBLIC_BLOCKFROST_DEMETER_KEY_${net}`] ||
-    ""
-  ).trim();
+    process.env[`NEXT_PUBLIC_BLOCKFROST_DEMETER_KEY_${net}`]
+  );
 
-  const legacyKey = (
+  const legacyKey = cleanEnv(
     process.env[`BLOCKFROST_KEY_${net}`] ||
     process.env[`NEXT_PUBLIC_BLOCKFROST_KEY_${net}`] ||
     process.env.BLOCKFROST_PROJECT_ID ||
     process.env.BLOCKFROST_API_KEY ||
-    process.env.NEXT_PUBLIC_BLOCKFROST_API_KEY ||
-    ""
-  ).trim();
+    process.env.NEXT_PUBLIC_BLOCKFROST_API_KEY
+  );
 
   const candidates: UpstreamCandidate[] = [];
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDexHunterApiKey, DEXHUNTER_API_URL } from "@/lib/dexhunter-server";
+import { fetchDexHunterUpstream, getDexHunterBaseUrl } from "@/lib/dexhunter-server";
 
 /**
  * Token Search API
@@ -13,28 +13,18 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("query") || "";
     const verified = searchParams.get("verified");
-    
+
     // Build URL with query params
-    const url = new URL(`${DEXHUNTER_API_URL}/swap/tokens`);
+    const url = new URL(`${getDexHunterBaseUrl()}/swap/tokens`);
     if (query) {
       url.searchParams.set("query", query);
     }
     if (verified !== null) {
       url.searchParams.set("verified", verified);
     }
-    
-    const apiKey = getDexHunterApiKey();
-    const headers: HeadersInit = { 
-      "Content-Type": "application/json" 
-    };
-    
-    if (apiKey) {
-      headers["X-Partner-Id"] = apiKey;
-    }
 
-    const res = await fetch(url.toString(), { 
-      headers,
-      next: { revalidate: 300 } // Cache for 5 minutes
+    const res = await fetchDexHunterUpstream(url.toString(), {
+      next: { revalidate: 300 },
     });
 
     if (!res.ok) {
@@ -46,14 +36,14 @@ export async function GET(request: NextRequest) {
     }
 
     const data = await res.json();
-    
+
     return NextResponse.json(data, {
       headers: {
-        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600"
-      }
+        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+      },
     });
   } catch (error) {
-    console.error("[DexHunter tokens] Exception:", error);
+    console.error("[DexHunter tokens] Exception:", error instanceof Error ? error.message : String(error));
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }

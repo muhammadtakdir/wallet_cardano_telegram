@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { fetchBlockfrostServer } from '@/lib/cardano/blockfrost-server';
-
-// DexHunter API for verified token info
-const DEXHUNTER_API_URL = "https://api-us.dexhunterv3.app";
-const DEXHUNTER_API_KEY = process.env.DEXHUNTER_API_HEADER || "";
+import {
+  fetchDexHunterUpstream,
+  getDexHunterApiKey,
+  isValidDexHunterPartnerKey,
+} from '@/lib/dexhunter-server';
 
 // Cardano Token Registry CDN (maintained by Cardano Foundation)
 const TOKEN_REGISTRY_URL = "https://tokens.cardano.org/metadata";
@@ -69,19 +70,14 @@ async function fetchFromDexHunter(tokenId: string): Promise<{
   ticker: string | null;
   logo: string | null;
 }> {
-  if (!DEXHUNTER_API_KEY) {
+  if (!isValidDexHunterPartnerKey(getDexHunterApiKey())) {
     return { decimals: null, name: null, ticker: null, logo: null };
   }
   
   try {
-    const url = `${DEXHUNTER_API_URL}/swap/token/${tokenId}`;
-    
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(5000),
-      headers: {
-        'X-Partner-Id': DEXHUNTER_API_KEY,
-        'Accept': 'application/json'
-      }
+    const res = await fetchDexHunterUpstream(`swap/token/${tokenId}`, {
+      timeoutMs: 6000,
+      retries: 0,
     });
     
     if (!res.ok) {

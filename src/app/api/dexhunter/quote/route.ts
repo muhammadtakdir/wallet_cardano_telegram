@@ -1,48 +1,76 @@
 import { NextResponse } from 'next/server';
-import { getDexHunterApiKey, DEXHUNTER_API_URL } from '@/lib/dexhunter-server';
+import {
+  fetchDexHunterUpstream,
+  getDexHunterApiKey,
+  getDexHunterPartnerName,
+  isValidDexHunterPartnerKey,
+} from '../../../../lib/dexhunter-server';
+
+function parseErrorPayload(errorText: string, status: number): Record<string, unknown> {
+  if (!errorText) {
+    return { error: `DexHunter API error: ${status}` };
+  }
+  try {
+    return JSON.parse(errorText);
+  } catch {
+    return { error: errorText };
+  }
+}
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const rawBody = await request.json();
     const apiKey = getDexHunterApiKey();
-    const partnerName = process.env.DEXHUNTER_PARTNER_NAME;
+    const partnerName = getDexHunterPartnerName();
 
-    // Only inject partner info if valid (avoid "Invalid partner" error)
-    const isValidPartnerKey = apiKey && 
-      apiKey.length > 10 && 
-      !apiKey.includes('YOUR_') &&
-      !apiKey.includes('PLACEHOLDER');
-    
+    const isValidPartnerKey = isValidDexHunterPartnerKey(apiKey);
+    const bodyWithPartner: Record<string, unknown> = { ...rawBody };
+
     if (isValidPartnerKey) {
-      body.partnerCode = apiKey;
+      bodyWithPartner.partnerCode = apiKey;
       if (partnerName) {
-        body.partnerName = partnerName;
+        bodyWithPartner.partnerName = partnerName;
       }
     }
-    
-    const url = `${DEXHUNTER_API_URL}/swap/estimate`;
-    const headers: HeadersInit = {
-      'Content-Type': 'application/json',
-    };
 
-    if (isValidPartnerKey) {
-      headers['X-Partner-Id'] = apiKey;
-    }
-
-    const res = await fetch(url, {
+    let res = await fetchDexHunterUpstream('swap/estimate', {
       method: 'POST',
-      headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify(bodyWithPartner),
+      includePartnerHeader: isValidPartnerKey,
     });
-    
+
     if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        return NextResponse.json(errorData, { status: res.status });
+      let errorText = await res.text();
+
+      if (
+        isValidPartnerKey &&
+        (res.status === 400 || res.status === 401 || res.status === 403) &&
+        errorText.toLowerCase().includes('invalid partner')
+      ) {
+        console.warn('[DexHunter /swap/estimate] Partner credentials rejected; retrying without partner info');
+        const fallbackBody: Record<string, unknown> = { ...rawBody };
+        delete fallbackBody.partnerCode;
+        delete fallbackBody.partnerName;
+
+        res = await fetchDexHunterUpstream('swap/estimate', {
+          method: 'POST',
+          body: JSON.stringify(fallbackBody),
+          includePartnerHeader: false,
+        });
+
+        if (!res.ok) {
+          errorText = await res.text();
+          return NextResponse.json(parseErrorPayload(errorText, res.status), { status: res.status });
+        }
+      } else {
+        return NextResponse.json(parseErrorPayload(errorText, res.status), { status: res.status });
+      }
     }
 
     const data = await res.json();
     return NextResponse.json(data);
   } catch (error) {
+    console.error('[DexHunter /swap/estimate] Error:', error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

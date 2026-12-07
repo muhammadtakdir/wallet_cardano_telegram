@@ -6,7 +6,10 @@ import crypto from 'crypto';
 function verifyTelegramWebAppData(telegramInitData: string): boolean {
   if (!telegramInitData) return false;
 
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const botToken = (process.env.TELEGRAM_BOT_TOKEN || "")
+    .trim()
+    .replace(/^(['"])([\s\S]*)\1$/, "$2")
+    .trim();
   if (!botToken) return false;
 
   const urlParams = new URLSearchParams(telegramInitData);
